@@ -6,27 +6,43 @@ import { Hex } from "viem";
 const SEMAPHORE_SUBGRAPH_URL = config.SEMAPHORE_SUBGRAPH_URL as string;
 const SEMAPHORE_CONTRACT_ADDRESS = config.SEMAPHORE_CONTRACT_ADDRESS as Hex;
 
+// The Graph gateway rejects `first` above 3600, so members are fetched in pages.
+const MEMBERS_PAGE_SIZE = 1000;
+
+const MEMBERS_QUERY = `query ($id: ID!, $from: Int!) {
+  groups(where: { id: $id }) {
+    members(first: ${MEMBERS_PAGE_SIZE}, orderBy: index, where: { index_gte: $from }) {
+      index
+      identityCommitment
+    }
+  }
+}`;
+
 export const getGroupMembers = async (groupId: string) => {
-  const size = await getMerkleTreeSize(groupId);
+  const size = Number(await getMerkleTreeSize(groupId));
+  const members: string[] = [];
+  let from = 0;
 
-  const data = JSON.stringify({
-    query: `{\n  groups(where: {id: "${groupId}"}) {\n    members(first: ${size}, orderBy: index) {\n      identityCommitment\n    }\n  }\n}`,
-    extensions: {},
-  });
-  const config = {
-    url: SEMAPHORE_SUBGRAPH_URL,
-    headers: {
-      "Content-Type": "application/json",
-    },
-    method: "POST",
-    data: data,
-  };
-  const response = await axios.request(config);
+  while (members.length < size) {
+    const response = await axios.post(
+      SEMAPHORE_SUBGRAPH_URL,
+      { query: MEMBERS_QUERY, variables: { id: groupId, from } },
+      { headers: { "Content-Type": "application/json" } }
+    );
+    if (response.data?.errors) {
+      throw new Error(
+        `Semaphore subgraph error: ${response.data.errors[0]?.message}`
+      );
+    }
 
-  const members = response?.data?.data?.groups[0]?.members?.map(
-    (member: any) => member.identityCommitment
-  );
-  return members ?? [];
+    const page: { index: number; identityCommitment: string }[] =
+      response.data?.data?.groups?.[0]?.members ?? [];
+    members.push(...page.map((member) => member.identityCommitment));
+    if (page.length < MEMBERS_PAGE_SIZE) break;
+    from = page[page.length - 1].index + 1;
+  }
+
+  return members;
 };
 
 export const getMerkleTreeSize = async (groupId: string) => {
