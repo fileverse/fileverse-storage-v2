@@ -15,7 +15,7 @@ const store: CounterStore = redis
   ? new RedisCounterStore(redis)
   : new MemoryCounterStore();
 
-const docIdForLimit = (body: unknown): string | undefined => {
+export const docIdForLimit = (body: unknown): string | undefined => {
   if (!body || typeof body !== "object") return undefined;
   const { ddocId, dsheetId, assetId } = body as { ddocId?: unknown; dsheetId?: unknown; assetId?: unknown };
   for (const candidate of [ddocId, dsheetId, assetId]) {
