@@ -33,8 +33,10 @@ export const reportFeedback = async (
     isLLMRequest: input.isLLMRequest,
     source: input.source,
     app: input.app,
+    platform: input.platform ?? "web",
     ddocId: input.ddocId,
     dsheetId: input.dsheetId,
+    assetId: input.assetId,
     portalAddress: input.portalAddress?.toLowerCase(),
     slackDelivered: false,
   });

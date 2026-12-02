@@ -57,6 +57,23 @@ describe("reportValidation.body", () => {
     expect(check({ ...valid, dsheetId: "sheet1" }).error).toBeDefined();
   });
 
+  it("accepts a dDrive file's assetId alone, never with another document id", () => {
+    const { ddocId, ...noDdoc } = valid;
+    expect(check({ ...noDdoc, assetId: "a5set_ID-1" }).error).toBeUndefined();
+    expect(check({ ...noDdoc, assetId: "has space" }).error).toBeDefined();
+    expect(check({ ...valid, assetId: "a5set" }).error).toBeDefined();
+    expect(check({ ...noDdoc, dsheetId: "sheet1", assetId: "a5set" }).error).toBeDefined();
+  });
+
+  it("accepts the platform the report came from; without it the report is from the web", () => {
+    for (const platform of ["web", "ios", "android"]) {
+      expect(check({ ...valid, platform }).error).toBeUndefined();
+    }
+    expect(check(valid).error).toBeUndefined();
+    expect(check({ ...valid, platform: "desktop" }).error).toBeDefined();
+    expect(check({ ...valid, platform: "" }).error).toBeDefined();
+  });
+
   it("rejects missing feedback and blank feedback", () => {
     const { feedback, ...noFeedback } = valid;
     expect(check(noFeedback).error).toBeDefined();

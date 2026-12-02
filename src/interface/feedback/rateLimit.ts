@@ -17,8 +17,8 @@ const store: CounterStore = redis
 
 const docIdForLimit = (body: unknown): string | undefined => {
   if (!body || typeof body !== "object") return undefined;
-  const { ddocId, dsheetId } = body as { ddocId?: unknown; dsheetId?: unknown };
-  for (const candidate of [ddocId, dsheetId]) {
+  const { ddocId, dsheetId, assetId } = body as { ddocId?: unknown; dsheetId?: unknown; assetId?: unknown };
+  for (const candidate of [ddocId, dsheetId, assetId]) {
     if (typeof candidate === "string" && FEEDBACK_ID_PATTERN.test(candidate)) {
       return candidate;
     }
