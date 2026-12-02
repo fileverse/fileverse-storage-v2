@@ -11,6 +11,11 @@ export const FEEDBACK_SOURCES = [
   "llm-request",
 ] as const;
 
+// Where the report was sent from. Optional so existing clients keep working: a
+// report without it is from the web app.
+export const FEEDBACK_PLATFORMS = ["web", "ios", "android"] as const;
+export type FeedbackPlatform = (typeof FEEDBACK_PLATFORMS)[number];
+
 export const FEEDBACK_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const PORTAL_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
 
@@ -22,8 +27,10 @@ export interface FeedbackRequestBody {
   isLLMRequest: boolean;
   source: (typeof FEEDBACK_SOURCES)[number];
   app: "ddocs" | "dsheets";
+  platform?: FeedbackPlatform;
   ddocId?: string;
   dsheetId?: string;
+  assetId?: string;
   portalAddress?: string;
 }
 
@@ -38,10 +45,13 @@ export const reportValidation = {
       .valid(...FEEDBACK_SOURCES)
       .required(),
     app: Joi.string().valid("ddocs", "dsheets").required(),
+    platform: Joi.string().valid(...FEEDBACK_PLATFORMS),
     ddocId: Joi.string().pattern(FEEDBACK_ID_PATTERN),
     dsheetId: Joi.string().pattern(FEEDBACK_ID_PATTERN),
+    // A dDrive file (the clients' kind registry sends its id as assetId).
+    assetId: Joi.string().pattern(FEEDBACK_ID_PATTERN),
     portalAddress: Joi.string().pattern(PORTAL_ADDRESS_PATTERN),
   })
-    .oxor("ddocId", "dsheetId")
+    .oxor("ddocId", "dsheetId", "assetId")
     .unknown(false),
 };

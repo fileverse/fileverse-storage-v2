@@ -12,6 +12,7 @@ const base = {
   isLLMRequest: false,
   source: "viewer-error-screen",
   app: "ddocs",
+  platform: "web",
 };
 
 describe("buildFeedbackSlackBlocks", () => {
@@ -23,7 +24,7 @@ describe("buildFeedbackSlackBlocks", () => {
     });
     const body = blocks[1].text.text;
     expect(body).toContain("*Topic:*\nBug");
-    expect(body).toContain("*Source:* viewer-error-screen · *App:* ddocs");
+    expect(body).toContain("*Source:* viewer-error-screen · *App:* ddocs · *Platform:* Web");
     expect(body).toContain("*Feedback:*\nThe editor froze");
     expect(body).toContain(
       "User asked to be contacted for this feedback on *@someone*"
@@ -46,8 +47,13 @@ describe("buildFeedbackSlackBlocks", () => {
     });
     expect(blocks[0].text.text).toBe("A user wants to add a new LLM");
     expect(blocks[1].text.text).toBe(
-      "gpt-oss\n\n*Source:* viewer-error-screen · *App:* ddocs"
+      "gpt-oss\n\n*Source:* viewer-error-screen · *App:* ddocs · *Platform:* Web"
     );
+  });
+
+  it("names the platform of an app report", () => {
+    expect(buildFeedbackSlackBlocks({ ...base, platform: "ios" })[1].text.text).toContain("*Platform:* iOS");
+    expect(buildFeedbackSlackBlocks({ ...base, platform: "android" })[1].text.text).toContain("*Platform:* Android");
   });
 
   it("escapes slack markup in user text", () => {
@@ -75,6 +81,7 @@ describe("pickSlackFields", () => {
       ...base,
       ddocId: "SECRET-DDOC",
       dsheetId: "SECRET-SHEET",
+      assetId: "SECRET-ASSET",
       portalAddress: "0xdeadbeef",
       _id: "row-id",
     };
@@ -83,7 +90,13 @@ describe("pickSlackFields", () => {
     const serialized = JSON.stringify(buildFeedbackSlackBlocks(picked));
     expect(serialized).not.toContain("SECRET-DDOC");
     expect(serialized).not.toContain("SECRET-SHEET");
+    expect(serialized).not.toContain("SECRET-ASSET");
     expect(serialized).not.toContain("0xdeadbeef");
+  });
+
+  it("reads a row without a platform as a web report", () => {
+    const { platform, ...legacyRow } = base;
+    expect(pickSlackFields(legacyRow as typeof base).platform).toBe("web");
   });
 
   it("clips long feedback so the section stays under Slack's 3000 limit", () => {

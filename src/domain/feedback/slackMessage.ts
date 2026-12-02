@@ -6,6 +6,7 @@ export interface FeedbackSlackInput {
   isLLMRequest: boolean;
   source: string;
   app: string;
+  platform: string;
 }
 
 // Document identifiers are stored in Mongo only. The Slack payload is built
@@ -20,7 +21,11 @@ export const pickSlackFields = (
   isLLMRequest: row.isLLMRequest,
   source: row.source,
   app: row.app,
+  // Rows from before the field are web reports.
+  platform: row.platform || "web",
 });
+
+const PLATFORM_LABELS: Record<string, string> = { web: "Web", ios: "iOS", android: "Android" };
 
 // Slack mrkdwn treats & < > as markup (mentions, links); user text must not.
 const escapeMrkdwn = (text: string): string =>
@@ -42,7 +47,8 @@ type SlackBlock = { type: string; text: { type: string; text: string } };
 export const buildFeedbackSlackBlocks = (
   input: FeedbackSlackInput
 ): SlackBlock[] => {
-  const originLine = `*Source:* ${input.source} · *App:* ${input.app}`;
+  const platform = PLATFORM_LABELS[input.platform] ?? escapeMrkdwn(input.platform);
+  const originLine = `*Source:* ${input.source} · *App:* ${input.app} · *Platform:* ${platform}`;
 
   if (input.isLLMRequest) {
     return [
