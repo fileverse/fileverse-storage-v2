@@ -14,10 +14,11 @@ import { SIMPLE_MANAGER_ABI } from "../../data/simpleManagerAbi";
 import { getGroupMembers } from "./semaphoreSubgraph";
 import UserOps from "../../infra/database/models/user-ops";
 
-// EIP-8037 state gas puts floppy writes on Sepolia past the default 500k call
-// limit (addFloppy ~1.5M, grantFloppyAccess ~535k).
+// Floppy writes outgrow the default 500k call limit: EIP-8037 state gas on
+// Sepolia (addFloppy ~1.5M), and on Gnosis a grant into a deep Semaphore tree
+// at a mostly-ones leaf index (~535k at 2047 and 3583 members).
 export const FLOPPY_WRITE_CALL_GAS_LIMIT =
-  config.NETWORK === "sepolia" ? 2000000 : undefined;
+  config.NETWORK === "sepolia" ? 2000000 : 1000000;
 
 export class FloppyManager {
   shortCode: string;
