@@ -2,6 +2,7 @@ import {
   getCollaboratorKeys,
   getLegacyCollaboratorKeys,
   isLegacyContract,
+  markSeenWithoutProxy,
 } from "../domain/contract";
 import { v4 as uuidv4 } from "uuid";
 import { Hex } from "viem";
@@ -13,14 +14,30 @@ import {
   extractClaimedRootIssuer,
 } from "./ucanUtils";
 import { cache } from "./cache";
+import { splitByCollaborator, verifyCollaboratorContracts } from "./collaboratorAuth";
 
 type Fetcher = "current" | "legacy" | null;
+
+const markPlainPortal = <T extends { ok: boolean; actualContractAddress: string | null }>(
+  result: T
+): T => {
+  if (result.ok && result.actualContractAddress) {
+    markSeenWithoutProxy(result.actualContractAddress as Hex);
+  }
+  return result;
+};
 
 async function validateContractAddress(
   contractAddresses: Hex[],
   invokerAddress: Hex,
   token: string
 ) {
+  const { proxied, plain } = await splitByCollaborator(contractAddresses);
+  if (proxied.length > 0) {
+    const result = await verifyCollaboratorContracts(token, proxied, invokerAddress);
+    if (result.ok || plain.length === 0) return result;
+  }
+
   const contracts: Array<{
     contractAddress: Hex;
     invokerDid: string | null;
@@ -28,7 +45,7 @@ async function validateContractAddress(
     isLegacy: boolean;
   }> = [];
 
-  for (const contractAddress of contractAddresses) {
+  for (const contractAddress of plain) {
     const isLegacy = Boolean(await isLegacyContract(contractAddress));
     let invokerDid: string | null;
     let fetcher: Fetcher;
@@ -64,7 +81,7 @@ async function validateContractAddress(
     })),
     token
   );
-  if (firstAttempt.ok) return firstAttempt;
+  if (firstAttempt.ok) return markPlainPortal(firstAttempt);
 
   // Guarded refetch: a cached collaborator DID may be stale after an on-chain
   // key rotation. Only re-read on-chain when the token's claimed issuer
@@ -127,7 +144,7 @@ async function validateContractAddress(
 
   if (!anyRefetched) return firstAttempt;
 
-  return validateContracts(refreshed, token);
+  return markPlainPortal(await validateContracts(refreshed, token));
 }
 
 

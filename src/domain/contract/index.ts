@@ -37,6 +37,19 @@ const getCollaboratorKeys = async (
   }
 };
 
+const getPortalOwner = async (portalAddress: Hex): Promise<Hex | null> => {
+  try {
+    return (await publicClient.readContract({
+      address: portalAddress,
+      abi: portalAbi,
+      functionName: "owner",
+    })) as Hex;
+  } catch (err) {
+    console.error(err);
+    return null;
+  }
+};
+
 const getLegacyCollaboratorKeys = async (
   collaboratorAddress: Hex,
   portalAddress: Hex,
@@ -122,5 +135,14 @@ export {
   getCollaboratorKeys,
   getFileIdByAppFileId,
   getLegacyCollaboratorKeys,
+  getPortalOwner,
   isLegacyContract,
 };
+
+export {
+  getCollaboratorProxy,
+  markSeenWithoutProxy,
+  resolveCollaboratorDid,
+} from "./collaborator";
+export { holdsActiveDid } from "./did-holder";
+export type { DidHolder } from "./did-holder";
