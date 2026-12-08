@@ -1,16 +1,22 @@
 jest.mock("../domain/contract");
 jest.mock("./ucanUtils");
+jest.mock("./logger", () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 jest.mock("./cache", () => ({ cache: { del: jest.fn() } }));
 
 import { Hex } from "viem";
 import {
   getCollaboratorKeys,
+  getCollaboratorProxy,
   getLegacyCollaboratorKeys,
+  holdsActiveDid,
   isLegacyContract,
+  markSeenWithoutProxy,
+  resolveCollaboratorDid,
 } from "../domain/contract";
 import {
   validateContracts,
   extractClaimedRootIssuer,
+  verifyUcanForContract,
 } from "./ucanUtils";
 import { cache } from "./cache";
 import { validateContractAddress } from "./ucan";
@@ -293,5 +299,72 @@ describe("validateContractAddress", () => {
       ],
       TOKEN
     );
+  });
+});
+
+describe("Collaborator Portals", () => {
+  it("never take the legacy path, even when the Collaborator check fails", async () => {
+    const proxy = "0x0000000000000000000000000000000000000Bb1" as Hex;
+    asMock(getCollaboratorProxy).mockResolvedValueOnce(proxy);
+    asMock(verifyUcanForContract).mockResolvedValueOnce({ ok: true, actualContractAddress: PORTAL_A });
+    asMock(extractClaimedRootIssuer).mockReturnValueOnce(NEW_DID);
+    asMock(getCollaboratorKeys).mockResolvedValueOnce(null);
+    asMock(holdsActiveDid).mockReturnValueOnce(false);
+    asMock(resolveCollaboratorDid).mockResolvedValueOnce({
+      member: INVOKER,
+      agent: "0x0000000000000000000000000000000000000000",
+      active: false,
+    });
+    const result = await validateContractAddress([PORTAL_A], INVOKER, TOKEN);
+    expect(result.ok).toBe(false);
+    expect(resolveCollaboratorDid).toHaveBeenCalled();
+    expect(isLegacyContract).not.toHaveBeenCalled();
+    expect(getLegacyCollaboratorKeys).not.toHaveBeenCalled();
+  });
+
+  it("returns the plain Portal's result when a Collaborator Portal denies, and reads only the plain address", async () => {
+    const proxy = "0x0000000000000000000000000000000000000Bb1" as Hex;
+    asMock(getCollaboratorProxy).mockResolvedValueOnce(proxy).mockResolvedValueOnce(null);
+    asMock(verifyUcanForContract).mockResolvedValueOnce({ ok: true, actualContractAddress: PORTAL_A });
+    asMock(resolveCollaboratorDid).mockResolvedValueOnce({
+      member: INVOKER,
+      agent: "0x0000000000000000000000000000000000000000",
+      active: false,
+    });
+    setupChain({ [PORTAL_B]: { isLegacy: true, cachedDid: NEW_DID } });
+    setupToken(NEW_DID);
+    setupVerify({ ok: true, portal: PORTAL_B });
+
+    const result = await validateContractAddress([PORTAL_A, PORTAL_B], INVOKER, TOKEN);
+
+    expect(result).toEqual({ ok: true, actualContractAddress: PORTAL_B });
+    expect(isLegacyContract).toHaveBeenCalledTimes(1);
+    expect(isLegacyContract).toHaveBeenCalledWith(PORTAL_B);
+    expect(getLegacyCollaboratorKeys).toHaveBeenCalledTimes(1);
+    expect(getLegacyCollaboratorKeys).toHaveBeenCalledWith(INVOKER, PORTAL_B);
+    expect(getCollaboratorKeys).not.toHaveBeenCalledWith(INVOKER, PORTAL_A);
+    expect(validateContracts).toHaveBeenCalledWith(
+      [{ contractAddress: PORTAL_B, invokerDid: NEW_DID }],
+      TOKEN
+    );
+  });
+});
+
+describe("seen-without-proxy marker", () => {
+  it("is written when a plain Portal authenticates", async () => {
+    setupChain({ [PORTAL_A]: { cachedDid: NEW_DID } });
+    setupToken(NEW_DID);
+    setupVerify({ ok: true, portal: PORTAL_A });
+    await validateContractAddress([PORTAL_A], INVOKER, TOKEN);
+    expect(markSeenWithoutProxy).toHaveBeenCalledWith(PORTAL_A);
+  });
+
+  it("is not written when the request does not authenticate", async () => {
+    setupChain({ [PORTAL_A]: { cachedDid: NEW_DID } });
+    setupToken(NEW_DID);
+    setupVerify({ ok: false });
+    const result = await validateContractAddress([PORTAL_A], INVOKER, TOKEN);
+    expect(result.ok).toBe(false);
+    expect(markSeenWithoutProxy).not.toHaveBeenCalled();
   });
 });
