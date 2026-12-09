@@ -5,6 +5,7 @@ import {
   getCollaboratorProxy,
   getPortalOwner,
   holdsActiveDid,
+  markSeenWithoutProxy,
   resolveCollaboratorDid,
 } from "../domain/contract";
 import {
@@ -23,22 +24,19 @@ const denied: ValidationResult = Object.freeze({
   actualContractAddress: null,
 });
 
-/** Splits Portals by mode. A Portal whose proxy read throws is in neither list, so it is denied. */
-export async function splitByCollaborator(
-  contractAddresses: Hex[]
-): Promise<{ proxied: CollaboratorContract[]; plain: Hex[] }> {
-  const proxied: CollaboratorContract[] = [];
-  const plain: Hex[] = [];
-  for (const contractAddress of contractAddresses) {
-    try {
-      const proxy = await getCollaboratorProxy(contractAddress);
-      if (proxy) proxied.push({ contractAddress, proxy });
-      else plain.push(contractAddress);
-    } catch (err) {
-      logger.error(err, "collaborator: proxyOf read failed");
+// Old routes: a Portal's Collaborator proxy never authenticates there.
+export async function isCollaboratorProxyInvoker(contractAddress: Hex, invokerAddress: string): Promise<boolean> {
+  try {
+    const proxy = await getCollaboratorProxy(contractAddress);
+    if (!proxy) {
+      markSeenWithoutProxy(contractAddress);
+      return false;
     }
+    return proxy.toLowerCase() === invokerAddress.toLowerCase();
+  } catch (err) {
+    logger.error(err, "collaborator: proxyOf read failed");
+    return true;
   }
-  return { proxied, plain };
 }
 
 /** A member's or agent's own active DID, or the Portal owner's DID. Never the shared DID. */
@@ -65,16 +63,4 @@ export async function verifyCollaboratorInvoker(
     bypassCache: true,
   });
   return ownerDid && ownerDid === did ? verified : denied;
-}
-
-export async function verifyCollaboratorContracts(
-  token: string,
-  proxied: CollaboratorContract[],
-  invokerAddress: Hex
-): Promise<ValidationResult> {
-  for (const contract of proxied) {
-    const result = await verifyCollaboratorInvoker(token, contract, invokerAddress);
-    if (result.ok) return result;
-  }
-  return denied;
 }

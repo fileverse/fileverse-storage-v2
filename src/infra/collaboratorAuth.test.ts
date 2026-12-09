@@ -2,6 +2,7 @@ jest.mock("../domain/contract", () => ({
   getCollaboratorKeys: jest.fn(),
   getCollaboratorProxy: jest.fn(),
   getPortalOwner: jest.fn(),
+  markSeenWithoutProxy: jest.fn(),
   resolveCollaboratorDid: jest.fn(),
   holdsActiveDid: jest.requireActual("../domain/contract/did-holder").holdsActiveDid,
 }));
@@ -13,12 +14,12 @@ import {
   getCollaboratorKeys,
   getCollaboratorProxy,
   getPortalOwner,
+  markSeenWithoutProxy,
   resolveCollaboratorDid,
 } from "../domain/contract";
 import { extractClaimedRootIssuer, verifyUcanForContract } from "./ucanUtils";
 import {
-  splitByCollaborator,
-  verifyCollaboratorContracts,
+  isCollaboratorProxyInvoker,
   verifyCollaboratorInvoker,
 } from "./collaboratorAuth";
 
@@ -120,35 +121,25 @@ describe("verifyCollaboratorInvoker", () => {
   });
 });
 
-describe("verifyCollaboratorContracts", () => {
-  it("returns the first Portal that accepts the caller", async () => {
-    asMock(resolveCollaboratorDid).mockResolvedValue({ member: MEMBER, agent: zeroAddress, active: true });
-    asMock(verifyUcanForContract)
-      .mockResolvedValueOnce({ ok: false, actualContractAddress: null })
-      .mockResolvedValueOnce({ ok: true, actualContractAddress: OTHER_PORTAL });
-    const result = await verifyCollaboratorContracts(
-      TOKEN,
-      [CONTRACT, { contractAddress: OTHER_PORTAL, proxy: PROXY }],
-      MEMBER
-    );
-    expect(result).toEqual({ ok: true, actualContractAddress: OTHER_PORTAL });
+describe("isCollaboratorProxyInvoker", () => {
+  it("refuses the Portal proxy as invoker, in any case", async () => {
+    asMock(getCollaboratorProxy).mockResolvedValue(PROXY);
+    await expect(isCollaboratorProxyInvoker(PORTAL, PROXY.toUpperCase().replace("0X", "0x") as Hex)).resolves.toBe(true);
   });
 
-  it("denies when no Portal accepts the caller", async () => {
-    asMock(resolveCollaboratorDid).mockResolvedValue({ member: MEMBER, agent: zeroAddress, active: false });
-    await expect(verifyCollaboratorContracts(TOKEN, [CONTRACT], MEMBER)).resolves.toMatchObject({ ok: false });
+  it("lets other invokers through", async () => {
+    asMock(getCollaboratorProxy).mockResolvedValue(PROXY);
+    await expect(isCollaboratorProxyInvoker(PORTAL, ADMIN_SA)).resolves.toBe(false);
   });
-});
 
-describe("splitByCollaborator", () => {
-  it("leaves a Portal whose proxy read throws out of both lists", async () => {
-    asMock(getCollaboratorProxy).mockImplementation(async (portal: Hex) => {
-      if (portal === PORTAL) throw new Error("rpc down");
-      return null;
-    });
-    await expect(splitByCollaborator([PORTAL, OTHER_PORTAL])).resolves.toEqual({
-      proxied: [],
-      plain: [OTHER_PORTAL],
-    });
+  it("marks a Portal seen without a proxy", async () => {
+    asMock(getCollaboratorProxy).mockResolvedValue(null);
+    await expect(isCollaboratorProxyInvoker(PORTAL, ADMIN_SA)).resolves.toBe(false);
+    expect(markSeenWithoutProxy).toHaveBeenCalledWith(PORTAL);
+  });
+
+  it("refuses when the proxy read fails", async () => {
+    asMock(getCollaboratorProxy).mockRejectedValue(new Error("rpc"));
+    await expect(isCollaboratorProxyInvoker(PORTAL, ADMIN_SA)).resolves.toBe(true);
   });
 });
