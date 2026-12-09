@@ -1,7 +1,6 @@
 import {
   getCollaboratorKeys,
   getLegacyCollaboratorKeys,
-  markSeenWithoutProxy,
 } from "../domain/contract";
 import { v4 as uuidv4 } from "uuid";
 import { Hex } from "viem";
@@ -15,14 +14,7 @@ import {
 } from "./ucanUtils";
 import { throwError } from "./errorHandler";
 import { cache } from "./cache";
-import { splitByCollaborator, verifyCollaboratorContracts } from "./collaboratorAuth";
-
-const markPlainPortal = (result: ValidationResult): ValidationResult => {
-  if (result.ok && result.actualContractAddress) {
-    markSeenWithoutProxy(result.actualContractAddress as Hex);
-  }
-  return result;
-};
+import { isCollaboratorProxyInvoker } from "./collaboratorAuth";
 
 async function validateContractAddressV2(
   contractMeta: ContractMeta[],
@@ -33,20 +25,8 @@ async function validateContractAddressV2(
     ? contractMeta.filter((m) => m.version !== "v1")
     : contractMeta;
 
-  const { proxied, plain } = await splitByCollaborator(
-    metaToValidate.map((m) => m.contractAddress)
-  );
-  if (proxied.length > 0) {
-    const result = await verifyCollaboratorContracts(token, proxied, invokerAddress);
-    if (result.ok) return result;
-  }
-  const remaining = metaToValidate.filter((m) =>
-    plain.includes(m.contractAddress)
-  );
-  if (remaining.length === 0) return { ok: false, actualContractAddress: null };
-
   const contracts = [];
-  for (const { contractAddress, version } of remaining) {
+  for (const { contractAddress, version } of metaToValidate) {
     // Use version from meta to pick the right resolver — no on-chain isLegacy check needed
     const invokerDid =
       version === "v1"
@@ -66,7 +46,7 @@ async function validateContractAddressV2(
     })),
     token
   );
-  if (firstAttempt.ok) return markPlainPortal(firstAttempt);
+  if (firstAttempt.ok) return firstAttempt;
 
   // Verify-on-mismatch: a cached collaborator DID may be stale after an
   // on-chain rotation (e.g. member-removal). Bust the cache key and refetch
@@ -88,7 +68,7 @@ async function validateContractAddressV2(
       contractAddress,
       freshDid as string
     );
-    if (retryResult.ok) return markPlainPortal(retryResult);
+    if (retryResult.ok) return retryResult;
   }
   return firstAttempt;
 }
@@ -140,7 +120,12 @@ const verifyV2 = async (
       invokerAddress as Hex,
       token
     );
-    req.isAuthenticated = ok;
+    req.isAuthenticated =
+      ok &&
+      !(await isCollaboratorProxyInvoker(
+        actualContractAddress as Hex,
+        invokerAddress
+      ));
     req.contractAddress = actualContractAddress;
   } else {
     req.isAuthenticated = await validateInvokerAddress(

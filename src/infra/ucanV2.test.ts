@@ -1,7 +1,6 @@
 jest.mock("../domain/contract/viemClient", () => ({
   publicClient: { readContract: jest.fn() },
 }));
-jest.mock("./logger", () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 jest.mock("./cache", () => ({
   cache: { get: jest.fn(), set: jest.fn(), del: jest.fn() },
 }));
