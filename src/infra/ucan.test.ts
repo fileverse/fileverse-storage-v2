@@ -1,5 +1,6 @@
 jest.mock("../domain/contract");
 jest.mock("./ucanUtils");
+jest.mock("./collaboratorAuth");
 jest.mock("./cache", () => ({ cache: { del: jest.fn() } }));
 
 import { Hex } from "viem";
@@ -13,7 +14,8 @@ import {
   extractClaimedRootIssuer,
 } from "./ucanUtils";
 import { cache } from "./cache";
-import { validateContractAddress } from "./ucan";
+import { isCollaboratorProxyInvoker } from "./collaboratorAuth";
+import { validateContractAddress, verify } from "./ucan";
 
 const asMock = <T>(fn: T) => fn as unknown as jest.Mock;
 
@@ -293,5 +295,21 @@ describe("validateContractAddress", () => {
       ],
       TOKEN
     );
+  });
+});
+
+describe("verify", () => {
+  it("does not authenticate a Portal's Collaborator proxy on the old routes", async () => {
+    setupChain({ [PORTAL_A]: { cachedDid: NEW_DID } });
+    setupToken(NEW_DID);
+    setupVerify({ ok: true, portal: PORTAL_A });
+    asMock(isCollaboratorProxyInvoker).mockResolvedValue(true);
+    const req = {
+      headers: { contract: PORTAL_A, invoker: INVOKER, chain: "1", authorization: "Bearer t" },
+    } as any;
+    const next = jest.fn();
+    await verify(req, {} as any, next);
+    expect(req.isAuthenticated).toBe(false);
+    expect(next).toHaveBeenCalledTimes(1);
   });
 });

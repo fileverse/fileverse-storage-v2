@@ -10,6 +10,8 @@ import internalRouter from "./interface/internal";
 import { expressErrorHandler } from "./interface/middleware";
 import { asyncHandler } from "./infra/asyncHandler";
 import { verify } from "./infra/ucan";
+import { verifyWorkspace } from "./infra/verifyWorkspace";
+import workspaceRouter from "./interface/workspace";
 
 // Express App
 const app = express();
@@ -44,6 +46,7 @@ app.use("/ping", function (req, res) {
 });
 
 app.use("/api/v2", v2Router);
+app.use("/workspace", asyncHandler(verifyWorkspace), workspaceRouter);
 app.use("/", asyncHandler(verify), router);
 
 app.use(expressErrorHandler as express.ErrorRequestHandler);

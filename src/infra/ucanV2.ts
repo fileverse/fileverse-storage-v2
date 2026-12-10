@@ -14,6 +14,7 @@ import {
 } from "./ucanUtils";
 import { throwError } from "./errorHandler";
 import { cache } from "./cache";
+import { isCollaboratorProxyInvoker } from "./collaboratorAuth";
 
 async function validateContractAddressV2(
   contractMeta: ContractMeta[],
@@ -119,7 +120,12 @@ const verifyV2 = async (
       invokerAddress as Hex,
       token
     );
-    req.isAuthenticated = ok;
+    req.isAuthenticated =
+      ok &&
+      !(await isCollaboratorProxyInvoker(
+        actualContractAddress as Hex,
+        invokerAddress
+      ));
     req.contractAddress = actualContractAddress;
   } else {
     req.isAuthenticated = await validateInvokerAddress(
