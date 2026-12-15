@@ -4,9 +4,8 @@ import {
   getCollaboratorKeys,
   getCollaboratorProxy,
   getPortalOwner,
-  holdsActiveDid,
   markSeenWithoutProxy,
-  resolveCollaboratorDid,
+  readCollaboratorAccount,
 } from "../domain/contract";
 import {
   ValidationResult,
@@ -24,22 +23,23 @@ const denied: ValidationResult = Object.freeze({
   actualContractAddress: null,
 });
 
-// Old routes: a Portal's Collaborator proxy never authenticates there.
-export async function isCollaboratorProxyInvoker(contractAddress: Hex, invokerAddress: string): Promise<boolean> {
+// Old routes: once a Portal has a Collaborator proxy, only the Portal owner authenticates there.
+export async function isRefusedOnLegacyRoute(contractAddress: Hex, invokerAddress: string): Promise<boolean> {
   try {
     const proxy = await getCollaboratorProxy(contractAddress);
     if (!proxy) {
       markSeenWithoutProxy(contractAddress);
       return false;
     }
-    return proxy.toLowerCase() === invokerAddress.toLowerCase();
+    const owner = await getPortalOwner(contractAddress);
+    return !owner || owner.toLowerCase() !== invokerAddress.toLowerCase();
   } catch (err) {
-    logger.error(err, "collaborator: proxyOf read failed");
+    logger.error(err, "collaborator: legacy route check read failed (proxyOf or Portal owner)");
     return true;
   }
 }
 
-/** A member's or agent's own active DID, or the Portal owner's DID. Never the shared DID. */
+/** A live member or active agent whose address records the signing DID, or the Portal owner's DID. Never the shared DID. */
 export async function verifyCollaboratorInvoker(
   token: string,
   { contractAddress, proxy }: CollaboratorContract,
@@ -51,10 +51,10 @@ export async function verifyCollaboratorInvoker(
   const verified = await verifyUcanForContract(token, contractAddress, did);
   if (!verified.ok) return denied;
   try {
-    const holder = await resolveCollaboratorDid(proxy, did);
-    if (holdsActiveDid(holder, invokerAddress)) return verified;
+    const account = await readCollaboratorAccount(proxy, invokerAddress);
+    if (account.did === did && (account.member || account.agent?.active === true)) return verified;
   } catch (err) {
-    logger.error(err, "collaborator: resolveDid read failed");
+    logger.error(err, "collaborator: account read failed");
     return denied;
   }
   const owner = await getPortalOwner(contractAddress);

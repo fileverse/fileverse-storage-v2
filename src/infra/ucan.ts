@@ -13,7 +13,7 @@ import {
   extractClaimedRootIssuer,
 } from "./ucanUtils";
 import { cache } from "./cache";
-import { isCollaboratorProxyInvoker } from "./collaboratorAuth";
+import { isRefusedOnLegacyRoute } from "./collaboratorAuth";
 
 type Fetcher = "current" | "legacy" | null;
 
@@ -169,7 +169,7 @@ const verify = async (
     );
     req.isAuthenticated =
       ok &&
-      !(await isCollaboratorProxyInvoker(
+      !(await isRefusedOnLegacyRoute(
         actualContractAddress as Hex,
         invokerAddress
       ));

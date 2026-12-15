@@ -14,7 +14,7 @@ import {
 } from "./ucanUtils";
 import { throwError } from "./errorHandler";
 import { cache } from "./cache";
-import { isCollaboratorProxyInvoker } from "./collaboratorAuth";
+import { isRefusedOnLegacyRoute } from "./collaboratorAuth";
 
 async function validateContractAddressV2(
   contractMeta: ContractMeta[],
@@ -122,7 +122,7 @@ const verifyV2 = async (
     );
     req.isAuthenticated =
       ok &&
-      !(await isCollaboratorProxyInvoker(
+      !(await isRefusedOnLegacyRoute(
         actualContractAddress as Hex,
         invokerAddress
       ));

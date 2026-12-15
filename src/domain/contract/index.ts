@@ -142,7 +142,6 @@ export {
 export {
   getCollaboratorProxy,
   markSeenWithoutProxy,
-  resolveCollaboratorDid,
+  readCollaboratorAccount,
 } from "./collaborator";
-export { holdsActiveDid } from "./did-holder";
-export type { DidHolder } from "./did-holder";
+export type { CollaboratorAccount } from "./collaborator";

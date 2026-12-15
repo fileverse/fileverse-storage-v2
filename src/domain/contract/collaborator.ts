@@ -1,7 +1,6 @@
 import { Hex, getAddress, isAddress, zeroAddress } from "viem";
 import { collaboratorClient } from "./collaboratorClient";
 import { collaboratorAbi, collaboratorFactoryAbi } from "./collaborator-abi";
-import { DidHolder } from "./did-holder";
 import { config } from "../../config";
 import { cache } from "../../infra/cache";
 import { logger } from "../../infra/logger";
@@ -70,24 +69,50 @@ export const getCollaboratorProxy = async (
   return proxy;
 };
 
-/** resolveDid on the proxy. Active answers are kept 60 s, inactive 30 s. Throws when the read fails. */
-export const resolveCollaboratorDid = async (
+/** What the contract records at one address; agent is read only when the address is not a live member. */
+export interface CollaboratorAccount {
+  did: string;
+  member: boolean;
+  agent: { member: Hex; canWrite: boolean; active: boolean } | null;
+}
+
+/** didOf, isMember and agentOf at one address on the proxy. Active answers are kept 60 s, others 30 s. Throws when a read fails. */
+export const readCollaboratorAccount = async (
   proxy: Hex,
-  did: string,
+  address: Hex,
   opts?: { fresh?: boolean }
-): Promise<DidHolder> => {
-  const key = `collaboratorDid:${proxy.toLowerCase()}:${did}`;
+): Promise<CollaboratorAccount> => {
+  const at = getAddress(address);
+  const key = `collaboratorAccount:${proxy.toLowerCase()}:${at.toLowerCase()}`;
   if (!opts?.fresh) {
-    const cached = cache.get<DidHolder>(key);
+    const cached = cache.get<CollaboratorAccount>(key);
     if (cached) return cached;
   }
-  const [member, agent, active] = (await collaboratorClient.readContract({
-    address: proxy,
-    abi: collaboratorAbi,
-    functionName: "resolveDid",
-    args: [did],
-  })) as readonly [Hex, Hex, boolean];
-  const holder: DidHolder = { member, agent, active };
-  cache.set(key, holder, active ? ACTIVE_TTL : NEGATIVE_TTL);
-  return holder;
+  const [did, member] = await Promise.all([
+    collaboratorClient.readContract({
+      address: proxy,
+      abi: collaboratorAbi,
+      functionName: "didOf",
+      args: [at],
+    }) as Promise<string>,
+    collaboratorClient.readContract({
+      address: proxy,
+      abi: collaboratorAbi,
+      functionName: "isMember",
+      args: [at],
+    }) as Promise<boolean>,
+  ]);
+  let agent: CollaboratorAccount["agent"] = null;
+  if (!member) {
+    const [agentMember, canWrite, active] = (await collaboratorClient.readContract({
+      address: proxy,
+      abi: collaboratorAbi,
+      functionName: "agentOf",
+      args: [at],
+    })) as readonly [Hex, boolean, boolean];
+    agent = { member: agentMember, canWrite, active };
+  }
+  const account: CollaboratorAccount = { did, member, agent };
+  cache.set(key, account, member || agent?.active ? ACTIVE_TTL : NEGATIVE_TTL);
+  return account;
 };
