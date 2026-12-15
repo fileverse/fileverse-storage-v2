@@ -16,15 +16,13 @@ import { cache } from "../../infra/cache";
 import {
   getCollaboratorProxy,
   markSeenWithoutProxy,
-  resolveCollaboratorDid,
+  readCollaboratorAccount,
 } from "./collaborator";
-import { holdsActiveDid } from "./did-holder";
 
 const FACTORY = "0x00000000000000000000000000000000000000fa";
 const PORTAL = "0x1A592FAf20Dd976fcbb5Fc829d504F2bfbE87E3B";
 const PROXY = "0x0000000000000000000000000000000000000Bb1";
 const MEMBER = "0x0000000000000000000000000000000000000A11";
-const AGENT = "0x0000000000000000000000000000000000000A22";
 const DID = "did:key:zMember";
 
 beforeEach(() => {
@@ -161,50 +159,42 @@ describe("getCollaboratorProxy with fresh", () => {
   });
 });
 
-describe("resolveCollaboratorDid", () => {
+describe("readCollaboratorAccount", () => {
+  // A member reads didOf and isMember; anyone else also reads agentOf.
+  const chain = (live: boolean) =>
+    mockReadContract.mockImplementation(async ({ functionName }: { functionName: string }) => {
+      if (functionName === "didOf") return DID;
+      if (functionName === "isMember") return live;
+      if (functionName === "agentOf") return [zeroAddress, false, false];
+      throw new Error(`unexpected read ${functionName}`);
+    });
+
   it("keeps an active answer for 60 seconds", async () => {
     jest.useFakeTimers({ now: 1_000_000 });
-    mockReadContract.mockResolvedValue([MEMBER, zeroAddress, true]);
-    await resolveCollaboratorDid(PROXY, DID);
+    chain(true);
+    await expect(readCollaboratorAccount(PROXY, MEMBER)).resolves.toEqual({ did: DID, member: true, agent: null });
     jest.setSystemTime(1_000_000 + 59_000);
-    await resolveCollaboratorDid(PROXY, DID);
-    expect(mockReadContract).toHaveBeenCalledTimes(1);
-    jest.setSystemTime(1_000_000 + 61_000);
-    await resolveCollaboratorDid(PROXY, DID);
+    await readCollaboratorAccount(PROXY, MEMBER);
     expect(mockReadContract).toHaveBeenCalledTimes(2);
+    jest.setSystemTime(1_000_000 + 61_000);
+    await readCollaboratorAccount(PROXY, MEMBER);
+    expect(mockReadContract).toHaveBeenCalledTimes(4);
   });
 
   it("keeps an inactive answer for 30 seconds", async () => {
     jest.useFakeTimers({ now: 1_000_000 });
-    mockReadContract.mockResolvedValue([MEMBER, zeroAddress, false]);
-    await resolveCollaboratorDid(PROXY, DID);
+    chain(false);
+    await readCollaboratorAccount(PROXY, MEMBER);
+    expect(mockReadContract).toHaveBeenCalledTimes(3);
     jest.setSystemTime(1_000_000 + 31_000);
-    await resolveCollaboratorDid(PROXY, DID);
-    expect(mockReadContract).toHaveBeenCalledTimes(2);
+    await readCollaboratorAccount(PROXY, MEMBER);
+    expect(mockReadContract).toHaveBeenCalledTimes(6);
   });
 
   it("reads again when asked for a fresh answer", async () => {
-    mockReadContract.mockResolvedValue([MEMBER, zeroAddress, true]);
-    await resolveCollaboratorDid(PROXY, DID);
-    await resolveCollaboratorDid(PROXY, DID, { fresh: true });
-    expect(mockReadContract).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("holdsActiveDid", () => {
-  it("matches a member's own DID to the member's key", () => {
-    const holder = { member: MEMBER, agent: zeroAddress, active: true } as const;
-    expect(holdsActiveDid(holder, MEMBER.toLowerCase())).toBe(true);
-    expect(holdsActiveDid(holder, AGENT)).toBe(false);
-  });
-
-  it("matches an agent's DID to the agent's key only, never its member's", () => {
-    const holder = { member: MEMBER, agent: AGENT, active: true } as const;
-    expect(holdsActiveDid(holder, AGENT)).toBe(true);
-    expect(holdsActiveDid(holder, MEMBER)).toBe(false);
-  });
-
-  it("refuses an inactive DID", () => {
-    expect(holdsActiveDid({ member: MEMBER, agent: zeroAddress, active: false }, MEMBER)).toBe(false);
+    chain(true);
+    await readCollaboratorAccount(PROXY, MEMBER);
+    await readCollaboratorAccount(PROXY, MEMBER, { fresh: true });
+    expect(mockReadContract).toHaveBeenCalledTimes(4);
   });
 });

@@ -14,7 +14,7 @@ import {
   extractClaimedRootIssuer,
 } from "./ucanUtils";
 import { cache } from "./cache";
-import { isCollaboratorProxyInvoker } from "./collaboratorAuth";
+import { isRefusedOnLegacyRoute } from "./collaboratorAuth";
 import { validateContractAddress, verify } from "./ucan";
 
 const asMock = <T>(fn: T) => fn as unknown as jest.Mock;
@@ -303,7 +303,7 @@ describe("verify", () => {
     setupChain({ [PORTAL_A]: { cachedDid: NEW_DID } });
     setupToken(NEW_DID);
     setupVerify({ ok: true, portal: PORTAL_A });
-    asMock(isCollaboratorProxyInvoker).mockResolvedValue(true);
+    asMock(isRefusedOnLegacyRoute).mockResolvedValue(true);
     const req = {
       headers: { contract: PORTAL_A, invoker: INVOKER, chain: "1", authorization: "Bearer t" },
     } as any;
