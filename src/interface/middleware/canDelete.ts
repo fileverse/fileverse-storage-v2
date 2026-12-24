@@ -4,6 +4,7 @@ import { getCollaboratorProxy } from "../../domain/contract";
 import { logger } from "../../infra/logger";
 import { throwError } from "../../infra/errorHandler";
 import { CustomRequest } from "../../types";
+import { throwIfAuthUnavailable } from "./throwIfAuthUnavailable";
 
 export const canDelete = async (
   req: CustomRequest,
@@ -13,6 +14,7 @@ export const canDelete = async (
   const invokerAddress = req.invokerAddress;
   const contractAddress = req.contractAddress;
   if (!req.isAuthenticated) {
+    throwIfAuthUnavailable(req, res);
     return throwError({
       code: 403,
       message: `${invokerAddress} does not have permission to delete file for portal ${contractAddress}`,

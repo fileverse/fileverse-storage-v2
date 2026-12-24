@@ -18,6 +18,7 @@ import {
 } from "../domain/contract";
 import { extractClaimedRootIssuer, verifyUcanForContract } from "./ucanUtils";
 import {
+  ChainReadUnavailableError,
   isRefusedOnLegacyRoute,
   verifyCollaboratorInvoker,
 } from "./collaboratorAuth";
@@ -96,11 +97,17 @@ describe("verifyCollaboratorInvoker", () => {
     expect(getCollaboratorKeys).not.toHaveBeenCalled();
   });
 
-  it("refuses when the owner read fails", async () => {
+  it("answers unavailable, never allowed, when the owner read fails", async () => {
     asMock(readCollaboratorAccount).mockResolvedValue(NO_ACCOUNT);
     asMock(getPortalOwner).mockResolvedValue(null);
-    await expect(verifyCollaboratorInvoker(TOKEN, CONTRACT, ADMIN_SA)).resolves.toMatchObject({ ok: false });
+    await expect(verifyCollaboratorInvoker(TOKEN, CONTRACT, ADMIN_SA)).rejects.toBeInstanceOf(ChainReadUnavailableError);
     expect(getCollaboratorKeys).not.toHaveBeenCalled();
+  });
+
+  it("answers unavailable, never allowed, when the owner's key read fails", async () => {
+    asMock(readCollaboratorAccount).mockResolvedValue(NO_ACCOUNT);
+    asMock(getCollaboratorKeys).mockResolvedValue(null);
+    await expect(verifyCollaboratorInvoker(TOKEN, CONTRACT, ADMIN_SA)).rejects.toBeInstanceOf(ChainReadUnavailableError);
   });
 
   it("refuses a token without a claimed issuer", async () => {
@@ -121,9 +128,10 @@ describe("verifyCollaboratorInvoker", () => {
     expect(readCollaboratorAccount).not.toHaveBeenCalled();
   });
 
-  it("denies on a failed account read and does not fall back to collaboratorKeys", async () => {
+  it("answers unavailable on a failed account read and does not fall back to collaboratorKeys", async () => {
     asMock(readCollaboratorAccount).mockRejectedValue(new Error("rpc down"));
-    await expect(verifyCollaboratorInvoker(TOKEN, CONTRACT, MEMBER)).resolves.toMatchObject({ ok: false });
+    await expect(verifyCollaboratorInvoker(TOKEN, CONTRACT, MEMBER)).rejects.toBeInstanceOf(ChainReadUnavailableError);
+    expect(getPortalOwner).not.toHaveBeenCalled();
     expect(getCollaboratorKeys).not.toHaveBeenCalled();
   });
 });
@@ -140,8 +148,13 @@ describe("isRefusedOnLegacyRoute", () => {
     asMock(getPortalOwner).mockResolvedValue(ADMIN_SA);
     await expect(isRefusedOnLegacyRoute(PORTAL, ADMIN_SA)).resolves.toBe(false);
     await expect(isRefusedOnLegacyRoute(PORTAL, MEMBER)).resolves.toBe(true);
+  });
+
+  it("answers unavailable, never allowed, when the Portal owner read fails", async () => {
+    asMock(getCollaboratorProxy).mockResolvedValue(PROXY);
     asMock(getPortalOwner).mockResolvedValue(null);
-    await expect(isRefusedOnLegacyRoute(PORTAL, ADMIN_SA)).resolves.toBe(true);
+    await expect(isRefusedOnLegacyRoute(PORTAL, ADMIN_SA)).rejects.toBeInstanceOf(ChainReadUnavailableError);
+    expect(markSeenWithoutProxy).not.toHaveBeenCalled();
   });
 
   it("marks a Portal seen without a proxy and lets anyone through", async () => {
@@ -150,8 +163,10 @@ describe("isRefusedOnLegacyRoute", () => {
     expect(markSeenWithoutProxy).toHaveBeenCalledWith(PORTAL);
   });
 
-  it("refuses when the proxy read fails", async () => {
+  it("answers unavailable, never allowed, when the proxy read fails", async () => {
     asMock(getCollaboratorProxy).mockRejectedValue(new Error("rpc"));
-    await expect(isRefusedOnLegacyRoute(PORTAL, ADMIN_SA)).resolves.toBe(true);
+    await expect(isRefusedOnLegacyRoute(PORTAL, ADMIN_SA)).rejects.toBeInstanceOf(ChainReadUnavailableError);
+    expect(markSeenWithoutProxy).not.toHaveBeenCalled();
+    expect(getPortalOwner).not.toHaveBeenCalled();
   });
 });

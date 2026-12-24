@@ -5,6 +5,10 @@ jest.mock("./cache", () => ({
   cache: { get: jest.fn(), set: jest.fn(), del: jest.fn() },
 }));
 jest.mock("ucans", () => ({ verify: jest.fn() }));
+jest.mock("./collaboratorAuth", () => {
+  class ChainReadUnavailableError extends Error {}
+  return { ChainReadUnavailableError, isRefusedOnLegacyRoute: jest.fn() };
+});
 
 import { Hex } from "viem";
 import { publicClient } from "../domain/contract/viemClient";
@@ -13,7 +17,8 @@ import * as ucans from "ucans";
 import { ContractMeta } from "../types";
 import { portalAbi } from "../domain/contract/abi";
 import { legacyPortalContractAbi } from "../domain/contract/legacy-portal-contract-abi";
-import { validateContractAddressV2 } from "./ucanV2";
+import { ChainReadUnavailableError, isRefusedOnLegacyRoute } from "./collaboratorAuth";
+import { validateContractAddressV2, verifyV2 } from "./ucanV2";
 
 describe("validateContractAddressV2 — verify-on-mismatch", () => {
   const readContract = publicClient.readContract as jest.Mock;
@@ -164,5 +169,47 @@ describe("validateContractAddressV2 — verify-on-mismatch", () => {
     expect(cacheSet).toHaveBeenCalledWith(CACHE_KEY, OLD_DID, CACHE_TTL_SECONDS);
     expect(ucansVerify).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ ok: false, actualContractAddress: PORTAL });
+  });
+});
+
+describe("verifyV2", () => {
+  const INVOKER: Hex = "0x56D2000f7cFf923E74388E6185128741cd063A23";
+  const PORTAL: Hex = "0x1A592FAf20Dd976fcbb5Fc829d504F2bfbE87E3B";
+  const META: ContractMeta[] = [{ contractAddress: PORTAL, version: "v2" }];
+
+  const run = async () => {
+    const req = {
+      headers: {
+        "x-contract-meta": Buffer.from(JSON.stringify(META)).toString("base64"),
+        "x-invoker-address": INVOKER,
+        chain: "1",
+        authorization: "Bearer t",
+      },
+    } as any;
+    const next = jest.fn();
+    await verifyV2(req, {} as any, next);
+    return { req, next };
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (cache.get as jest.Mock).mockResolvedValue("did:key:zMember");
+    (ucans.verify as jest.Mock).mockResolvedValue({ ok: true });
+  });
+
+  it("marks the request unavailable, never authenticated, when the legacy route read fails", async () => {
+    (isRefusedOnLegacyRoute as jest.Mock).mockRejectedValue(new ChainReadUnavailableError("rpc down"));
+    const { req, next } = await run();
+    expect(req.isAuthenticated).toBe(false);
+    expect(req.authUnavailable).toBe(true);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a refusal a refusal", async () => {
+    (isRefusedOnLegacyRoute as jest.Mock).mockResolvedValue(true);
+    const { req, next } = await run();
+    expect(req.isAuthenticated).toBe(false);
+    expect(req.authUnavailable).toBeUndefined();
+    expect(next).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,6 +2,7 @@ jest.mock("../domain/contract");
 jest.mock("./ucanUtils");
 jest.mock("./collaboratorAuth");
 jest.mock("./cache", () => ({ cache: { del: jest.fn() } }));
+jest.mock("./logger", () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 
 import { Hex } from "viem";
 import {
@@ -14,7 +15,10 @@ import {
   extractClaimedRootIssuer,
 } from "./ucanUtils";
 import { cache } from "./cache";
-import { isRefusedOnLegacyRoute } from "./collaboratorAuth";
+import {
+  ChainReadUnavailableError,
+  isRefusedOnLegacyRoute,
+} from "./collaboratorAuth";
 import { validateContractAddress, verify } from "./ucan";
 
 const asMock = <T>(fn: T) => fn as unknown as jest.Mock;
@@ -310,6 +314,23 @@ describe("verify", () => {
     const next = jest.fn();
     await verify(req, {} as any, next);
     expect(req.isAuthenticated).toBe(false);
+    expect(req.authUnavailable).toBeUndefined();
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the request unavailable, never authenticated, when the legacy route read fails", async () => {
+    setupChain({ [PORTAL_A]: { cachedDid: NEW_DID } });
+    setupToken(NEW_DID);
+    setupVerify({ ok: true, portal: PORTAL_A });
+    asMock(isRefusedOnLegacyRoute).mockRejectedValue(new ChainReadUnavailableError("rpc down"));
+    const req = {
+      headers: { contract: PORTAL_A, invoker: INVOKER, chain: "1", authorization: "Bearer t" },
+    } as any;
+    const next = jest.fn();
+    await verify(req, {} as any, next);
+    expect(req.isAuthenticated).toBe(false);
+    expect(req.authUnavailable).toBe(true);
+    expect(req.contractAddress).toBe(PORTAL_A);
     expect(next).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,6 @@
 import { getCollaboratorProxy } from "../domain/contract";
 import { v4 as uuidv4 } from "uuid";
-import { Hex } from "viem";
+import { Hex, isAddress } from "viem";
 import { NextFunction, Response } from "express";
 import { ContractMeta, CustomRequest } from "../types";
 import { verifyCollaboratorInvoker } from "./collaboratorAuth";
@@ -46,6 +46,15 @@ export async function verifyWorkspace(
   token = token.startsWith("Bearer ") ? token.slice(7) : token;
 
   const contractAddress = contractAddresses[0] as Hex;
+  // A malformed or mis-checksummed address is a refusal, not a failed read.
+  if (
+    typeof contractAddress !== "string" ||
+    typeof invokerAddress !== "string" ||
+    !isAddress(contractAddress) ||
+    !isAddress(invokerAddress)
+  ) {
+    return next();
+  }
   try {
     const proxy = await getCollaboratorProxy(contractAddress, { fresh: true });
     if (proxy) {
@@ -57,7 +66,8 @@ export async function verifyWorkspace(
       req.isAuthenticated = result.ok;
     }
   } catch (err) {
-    logger.error(err, "workspace route: proxyOf read failed");
+    logger.error(err, "workspace route: chain read failed");
+    req.authUnavailable = true;
   }
   next();
 }
