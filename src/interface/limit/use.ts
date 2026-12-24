@@ -41,9 +41,10 @@ async function use(req: CustomRequest, res: Response) {
     storageUse: 0,
     unit: "bytes",
     contractAddress: contractAddresses.join(","),
-    // The plan lock the upload routes enforce, so an agent can stop before an edit.
-    locked: false,
   };
+  // The plan lock the upload routes enforce, so an agent can stop before an edit; only for a one-contract ask,
+  // since the caller is checked against one of the listed contracts, not all of them.
+  let locked = false;
 
   for (const contractAddress of contractAddresses) {
     const isLegacy = await isLegacyContract(contractAddress as Hex);
@@ -69,13 +70,14 @@ async function use(req: CustomRequest, res: Response) {
       data.storageLimit += Number(appStorage.extraStorage);
       data.extraStorage += Number(appStorage.extraStorage);
       data.storageUse += Number(appStorage.storageUse);
-      data.locked = data.locked || appStorage.locked;
+      locked = locked || appStorage.locked;
     }
   }
 
   res.json({
     ...data,
     storageLimit: Number(data.storageLimit),
+    ...(contractAddresses.length === 1 ? { locked } : {}),
   });
 }
 
