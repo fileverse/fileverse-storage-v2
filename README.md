@@ -167,6 +167,9 @@ Invoker: <invoker_address>
 Chain: <chain_id>
 ```
 
+The answer carries `storageLimit`, `extraStorage`, `storageUse` and `locked`, the plan lock the upload routes enforce
+(`true` while any non-legacy portal asked for is locked). The AI connector reads it before an agent's edit.
+
 #### Extend Storage
 
 ```http

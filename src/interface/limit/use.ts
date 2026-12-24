@@ -41,6 +41,8 @@ async function use(req: CustomRequest, res: Response) {
     storageUse: 0,
     unit: "bytes",
     contractAddress: contractAddresses.join(","),
+    // The plan lock the upload routes enforce, so an agent can stop before an edit.
+    locked: false,
   };
 
   for (const contractAddress of contractAddresses) {
@@ -67,6 +69,7 @@ async function use(req: CustomRequest, res: Response) {
       data.storageLimit += Number(appStorage.extraStorage);
       data.extraStorage += Number(appStorage.extraStorage);
       data.storageUse += Number(appStorage.storageUse);
+      data.locked = data.locked || appStorage.locked;
     }
   }
 
