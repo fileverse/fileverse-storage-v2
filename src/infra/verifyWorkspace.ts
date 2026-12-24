@@ -46,8 +46,15 @@ export async function verifyWorkspace(
   token = token.startsWith("Bearer ") ? token.slice(7) : token;
 
   const contractAddress = contractAddresses[0] as Hex;
-  // A malformed address is a refusal, not a failed read.
-  if (!isAddress(contractAddress, { strict: false }) || !isAddress(invokerAddress, { strict: false })) return next();
+  // A malformed or mis-checksummed address is a refusal, not a failed read.
+  if (
+    typeof contractAddress !== "string" ||
+    typeof invokerAddress !== "string" ||
+    !isAddress(contractAddress) ||
+    !isAddress(invokerAddress)
+  ) {
+    return next();
+  }
   try {
     const proxy = await getCollaboratorProxy(contractAddress, { fresh: true });
     if (proxy) {

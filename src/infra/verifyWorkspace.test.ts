@@ -5,17 +5,17 @@ jest.mock("./collaboratorAuth", () => {
 });
 jest.mock("./logger", () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 
-import { Hex } from "viem";
+import { getAddress, Hex } from "viem";
 import { getCollaboratorProxy } from "../domain/contract";
 import { ChainReadUnavailableError, verifyCollaboratorInvoker } from "./collaboratorAuth";
 import { verifyWorkspace } from "./verifyWorkspace";
 
 const asMock = <T>(fn: T) => fn as unknown as jest.Mock;
 
-const PORTAL: Hex = "0x1A592FAf20Dd976fcbb5Fc829d504F2bfbE87E3B";
-const OTHER: Hex = "0xBbB5fc829D504F2BFbE87e3B1A592fAF20DD976F";
-const PROXY: Hex = "0x0000000000000000000000000000000000000Bb1";
-const MEMBER_KEY: Hex = "0x0000000000000000000000000000000000000A11";
+const PORTAL: Hex = getAddress("0x1a592faf20dd976fcbb5fc829d504f2bfbe87e3b");
+const OTHER: Hex = getAddress("0xbbb5fc829d504f2bfbe87e3b1a592faf20dd976f");
+const PROXY: Hex = getAddress("0x0000000000000000000000000000000000000bb1");
+const MEMBER_KEY: Hex = getAddress("0x0000000000000000000000000000000000000a11");
 const OK = { ok: true, actualContractAddress: PORTAL };
 
 const run = async (headers: Record<string, string>) => {
@@ -107,6 +107,17 @@ describe("verifyWorkspace", () => {
 
   it("refuses a malformed address without a chain read", async () => {
     const { req, next } = await run(v1({ invoker: "0xnot-an-address" }));
+    expect(req.isAuthenticated).toBe(false);
+    expect(req.authUnavailable).toBeUndefined();
+    expect(getCollaboratorProxy).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a mis-checksummed address without a chain read", async () => {
+    const flip = (c: string) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase());
+    const at = PORTAL.slice(2).search(/[a-fA-F]/) + 2;
+    const misChecksummed = PORTAL.slice(0, at) + flip(PORTAL[at]!) + PORTAL.slice(at + 1);
+    const { req, next } = await run(v1({ contract: misChecksummed }));
     expect(req.isAuthenticated).toBe(false);
     expect(req.authUnavailable).toBeUndefined();
     expect(getCollaboratorProxy).not.toHaveBeenCalled();
