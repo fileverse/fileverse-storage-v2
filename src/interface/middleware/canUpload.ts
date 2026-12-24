@@ -3,6 +3,7 @@ import { flagPortalForRebuild } from "../../domain/limit/docUsage";
 import { uploadBlock, type UploadBlock } from "../../domain/limit/uploadBlock";
 import { NextFunction } from "express";
 import { CustomRequest } from "../../types";
+import { throwIfAuthUnavailable } from "./throwIfAuthUnavailable";
 import { Response } from "express";
 import { throwError } from "../../infra/errorHandler";
 
@@ -38,6 +39,7 @@ export const canUpload = async (
   const invokerAddress = req.invokerAddress;
   const contractAddress = req.contractAddress;
   if (!req.isAuthenticated) {
+    throwIfAuthUnavailable(req, res);
     const statusCode = invokerAddress ? 403 : 401;
     const message = `invokerAddress: ${invokerAddress} does not have permission to upload file for subdomain: ${contractAddress}`;
 

@@ -1,10 +1,13 @@
 jest.mock("../domain/contract", () => ({ getCollaboratorProxy: jest.fn() }));
-jest.mock("./collaboratorAuth", () => ({ verifyCollaboratorInvoker: jest.fn() }));
+jest.mock("./collaboratorAuth", () => {
+  class ChainReadUnavailableError extends Error {}
+  return { ChainReadUnavailableError, verifyCollaboratorInvoker: jest.fn() };
+});
 jest.mock("./logger", () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 
 import { Hex } from "viem";
 import { getCollaboratorProxy } from "../domain/contract";
-import { verifyCollaboratorInvoker } from "./collaboratorAuth";
+import { ChainReadUnavailableError, verifyCollaboratorInvoker } from "./collaboratorAuth";
 import { verifyWorkspace } from "./verifyWorkspace";
 
 const asMock = <T>(fn: T) => fn as unknown as jest.Mock;
@@ -67,6 +70,7 @@ describe("verifyWorkspace", () => {
     asMock(getCollaboratorProxy).mockResolvedValue(null);
     const { req, next } = await run(v1());
     expect(req.isAuthenticated).toBe(false);
+    expect(req.authUnavailable).toBeUndefined();
     expect(verifyCollaboratorInvoker).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledTimes(1);
   });
@@ -77,10 +81,35 @@ describe("verifyWorkspace", () => {
     expect(getCollaboratorProxy).not.toHaveBeenCalled();
   });
 
-  it("does not authenticate when the proxy read throws, and still calls next", async () => {
+  it("marks the request unavailable, never authenticated, when the proxy read throws", async () => {
     asMock(getCollaboratorProxy).mockRejectedValue(new Error("rpc"));
     const { req, next } = await run(v1());
     expect(req.isAuthenticated).toBe(false);
+    expect(req.authUnavailable).toBe(true);
+    expect(verifyCollaboratorInvoker).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the request unavailable, never authenticated, when the caller's read fails", async () => {
+    asMock(verifyCollaboratorInvoker).mockRejectedValue(new ChainReadUnavailableError("rpc"));
+    const { req, next } = await run(v1());
+    expect(req.isAuthenticated).toBe(false);
+    expect(req.authUnavailable).toBe(true);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a refused caller a refusal", async () => {
+    asMock(verifyCollaboratorInvoker).mockResolvedValue({ ok: false, actualContractAddress: null });
+    const { req } = await run(v1());
+    expect(req.isAuthenticated).toBe(false);
+    expect(req.authUnavailable).toBeUndefined();
+  });
+
+  it("refuses a malformed address without a chain read", async () => {
+    const { req, next } = await run(v1({ invoker: "0xnot-an-address" }));
+    expect(req.isAuthenticated).toBe(false);
+    expect(req.authUnavailable).toBeUndefined();
+    expect(getCollaboratorProxy).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledTimes(1);
   });
 

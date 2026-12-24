@@ -13,7 +13,10 @@ import {
   extractClaimedRootIssuer,
 } from "./ucanUtils";
 import { cache } from "./cache";
-import { isRefusedOnLegacyRoute } from "./collaboratorAuth";
+import {
+  ChainReadUnavailableError,
+  isRefusedOnLegacyRoute,
+} from "./collaboratorAuth";
 
 type Fetcher = "current" | "legacy" | null;
 
@@ -167,12 +170,17 @@ const verify = async (
       invokerAddress as Hex,
       token
     );
-    req.isAuthenticated =
-      ok &&
-      !(await isRefusedOnLegacyRoute(
-        actualContractAddress as Hex,
-        invokerAddress
-      ));
+    try {
+      req.isAuthenticated =
+        ok &&
+        !(await isRefusedOnLegacyRoute(
+          actualContractAddress as Hex,
+          invokerAddress
+        ));
+    } catch (err) {
+      if (!(err instanceof ChainReadUnavailableError)) throw err;
+      req.authUnavailable = true;
+    }
     req.contractAddress = actualContractAddress as Hex;
   } else {
     req.isAuthenticated = await validateInvokerAddress(

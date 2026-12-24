@@ -24,6 +24,8 @@ export interface ContractMeta {
 export interface CustomRequest extends Request {
   requestId?: string;
   isAuthenticated?: boolean;
+  // A chain read needed to authenticate failed: guards answer 503, never 401 or 403.
+  authUnavailable?: boolean;
   invokerAddress?: string | null;
   contractAddress?: string | null;
   chainId?: string | null;

@@ -1,6 +1,7 @@
 import { throwError } from "../../infra/errorHandler";
 import { NextFunction, Response } from "express";
 import { CustomRequest } from "../../types";
+import { throwIfAuthUnavailable } from "./throwIfAuthUnavailable";
 
 export const canCommunityPublish = async (
   req: CustomRequest,
@@ -12,6 +13,7 @@ export const canCommunityPublish = async (
   if (req.isAuthenticated) {
     next();
   } else {
+    throwIfAuthUnavailable(req, res);
     let statusCode = 403;
     if (!invokerAddress) {
       statusCode = 401;

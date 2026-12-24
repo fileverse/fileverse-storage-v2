@@ -23,7 +23,10 @@ const denied: ValidationResult = Object.freeze({
   actualContractAddress: null,
 });
 
-// Old routes: once a Portal has a Collaborator proxy, only the Portal owner authenticates there.
+/** A chain read needed to authenticate failed: the answer is "try again", never "no". */
+export class ChainReadUnavailableError extends Error {}
+
+// Old routes: once a Portal has a Collaborator proxy, only the Portal owner authenticates there. A failed read throws ChainReadUnavailableError.
 export async function isRefusedOnLegacyRoute(contractAddress: Hex, invokerAddress: string): Promise<boolean> {
   try {
     const proxy = await getCollaboratorProxy(contractAddress);
@@ -31,15 +34,16 @@ export async function isRefusedOnLegacyRoute(contractAddress: Hex, invokerAddres
       markSeenWithoutProxy(contractAddress);
       return false;
     }
+    // getPortalOwner answers null only when its read fails.
     const owner = await getPortalOwner(contractAddress);
-    return !owner || owner.toLowerCase() !== invokerAddress.toLowerCase();
+    if (owner) return owner.toLowerCase() !== invokerAddress.toLowerCase();
   } catch (err) {
     logger.error(err, "collaborator: legacy route check read failed (proxyOf or Portal owner)");
-    return true;
   }
+  throw new ChainReadUnavailableError("legacy route check: chain read failed");
 }
 
-/** A live member or active agent whose address records the signing DID, or the Portal owner's DID. Never the shared DID. */
+/** A live member or active agent whose address records the signing DID, or the Portal owner's DID. Never the shared DID. A failed read throws ChainReadUnavailableError. */
 export async function verifyCollaboratorInvoker(
   token: string,
   { contractAddress, proxy }: CollaboratorContract,
@@ -55,12 +59,15 @@ export async function verifyCollaboratorInvoker(
     if (account.did === did && (account.member || account.agent?.active === true)) return verified;
   } catch (err) {
     logger.error(err, "collaborator: account read failed");
-    return denied;
+    throw new ChainReadUnavailableError("collaborator account read failed");
   }
+  // getPortalOwner and getCollaboratorKeys answer null only when their read fails.
   const owner = await getPortalOwner(contractAddress);
-  if (!owner || owner.toLowerCase() !== invokerAddress.toLowerCase()) return denied;
+  if (!owner) throw new ChainReadUnavailableError("Portal owner read failed");
+  if (owner.toLowerCase() !== invokerAddress.toLowerCase()) return denied;
   const ownerDid = await getCollaboratorKeys(owner, contractAddress, {
     bypassCache: true,
   });
+  if (ownerDid === null) throw new ChainReadUnavailableError("Portal owner key read failed");
   return ownerDid && ownerDid === did ? verified : denied;
 }

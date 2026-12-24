@@ -2,6 +2,7 @@ import { NextFunction, Response } from "express";
 import { resolveWorkspaceStatus } from "../../domain/workspace";
 import { throwError } from "../../infra/errorHandler";
 import { CustomRequest } from "../../types";
+import { throwIfAuthUnavailable } from "./throwIfAuthUnavailable";
 import { throwForWorkspaceLookupError } from "../workspaceStatusErrors";
 import { checkUploadBlock, PORTAL_LOCKED_MESSAGE } from "./canUpload";
 
@@ -14,6 +15,7 @@ export const canPrivateUpload = async (
   const contractAddress = req.contractAddress;
 
   if (!req.isAuthenticated) {
+    throwIfAuthUnavailable(req, res);
     const statusCode = invokerAddress ? 403 : 401;
     const message = `invokerAddress: ${invokerAddress} does not have permission to upload file for subdomain: ${contractAddress}`;
 

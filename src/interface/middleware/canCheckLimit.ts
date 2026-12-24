@@ -1,6 +1,7 @@
 import { NextFunction, Response } from "express";
 import { throwError } from "../../infra/errorHandler";
 import { CustomRequest } from "../../types";
+import { throwIfAuthUnavailable } from "./throwIfAuthUnavailable";
 
 export const canCheckLimit = async (
   req: CustomRequest,
@@ -12,6 +13,7 @@ export const canCheckLimit = async (
   if (req.isAuthenticated) {
     next();
   } else {
+    throwIfAuthUnavailable(req, res);
     let statusCode = 403;
     if (!invokerAddress) {
       statusCode = 401;
